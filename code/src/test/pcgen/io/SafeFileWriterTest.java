@@ -53,6 +53,18 @@ class SafeFileWriterTest
 	}
 
 	@Test
+	void write_should_supportLongTargetNames() throws IOException
+	{
+		Path target = dir.resolve("a".repeat(216) + ".pcg");
+		Files.writeString(target, "old");
+
+		SafeFileWriter.write(target, writer -> writer.write("new"));
+
+		assertEquals("new", Files.readString(target));
+		assertEquals(List.of(target), listDir());
+	}
+
+	@Test
 	void write_should_replaceExistingContent() throws IOException
 	{
 		Path target = dir.resolve("hero.pcg");

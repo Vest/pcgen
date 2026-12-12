@@ -66,8 +66,7 @@ public final class SafeFileWriter
 	public static void write(Path target, Content content) throws IOException
 	{
 		Path absoluteTarget = target.toAbsolutePath();
-		Path temp = absoluteTarget.resolveSibling(
-			'.' + absoluteTarget.getFileName().toString() + '.' + UUID.randomUUID() + ".tmp"); //$NON-NLS-1$
+		Path temp = absoluteTarget.resolveSibling(".pcgen-" + UUID.randomUUID() + ".tmp"); //$NON-NLS-1$ //$NON-NLS-2$
 		try
 		{
 			// CREATE_NEW applies the default permissions, as a directly created file would get.
