@@ -36,6 +36,8 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.UserDefinedFileAttributeView;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.AclEntryType;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -185,6 +187,25 @@ class SafeFileWriterTest
 		SafeFileWriter.write(target, writer -> writer.write("Внаэсса é"));
 
 		assertEquals("Внаэсса é", Files.readString(target, StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void write_should_restrictStagingAclsToTheDirectoryOwner() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("acl"));
+		Path target = dir.resolve("hero.pcg");
+
+		SafeFileWriter.write(target, writer -> {
+			Path stage = listDir().stream().filter(Files::isDirectory).findFirst().orElseThrow();
+			AclFileAttributeView view = Files.getFileAttributeView(stage, AclFileAttributeView.class);
+			var owner = view.getOwner();
+			var grants = view.getAcl().stream().filter(entry -> entry.type() == AclEntryType.ALLOW).toList();
+			assertEquals(1, grants.size());
+			assertEquals(owner, grants.getFirst().principal());
+			writer.write("new");
+		});
+
+		assertEquals("new", Files.readString(target));
 	}
 
 	@Test

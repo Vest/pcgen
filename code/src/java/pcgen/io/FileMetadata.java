@@ -25,6 +25,12 @@ import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryFlag;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.util.EnumSet;
+import java.util.List;
 
 import org.apache.commons.lang3.SystemUtils;
 
@@ -55,12 +61,27 @@ final class FileMetadata
 		verifyAccess(source, destination);
 	}
 
-	/** Removes inherited macOS ACLs that can grant access despite an owner-only POSIX mode. */
+	/** Removes inherited access grants before staged content is written. */
 	static void restrictDirectory(Path directory) throws IOException
 	{
 		if (SystemUtils.IS_OS_MAC)
 		{
 			runMacTool("/bin/chmod", "-N", directory.toAbsolutePath().toString());
+		}
+		else
+		{
+			AclFileAttributeView view = Files.getFileAttributeView(directory, AclFileAttributeView.class);
+			if (view != null)
+			{
+				List<AclEntry> acl = List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW)
+					.setPrincipal(view.getOwner()).setPermissions(EnumSet.allOf(AclEntryPermission.class))
+					.setFlags(AclEntryFlag.DIRECTORY_INHERIT, AclEntryFlag.FILE_INHERIT).build());
+				view.setAcl(acl);
+				if (!view.getAcl().equals(acl))
+				{
+					throw new IOException("Could not restrict access to the temporary save directory");
+				}
+			}
 		}
 	}
 
