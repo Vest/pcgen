@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
 
@@ -67,7 +68,7 @@ public final class SafeFileWriter
 	 */
 	public static void write(Path target, Content content) throws IOException
 	{
-		Path absoluteTarget = target.toAbsolutePath();
+		Path absoluteTarget = resolveTarget(target);
 		try (TemporarySaveFile stage = TemporarySaveFile.create(absoluteTarget.getParent()))
 		{
 			Path temp = stage.file();
@@ -81,6 +82,24 @@ public final class SafeFileWriter
 			}
 			replace(temp, absoluteTarget);
 			stage.committed();
+		}
+	}
+
+	/** Resolves existing symlinks; dangling links fail instead of being replaced by regular files. */
+	private static Path resolveTarget(Path target) throws IOException
+	{
+		Path absolute = target.toAbsolutePath();
+		try
+		{
+			return absolute.toRealPath();
+		}
+		catch (NoSuchFileException e)
+		{
+			if (Files.isSymbolicLink(absolute))
+			{
+				throw e;
+			}
+			return absolute.getParent().toRealPath().resolve(absolute.getFileName());
 		}
 	}
 
@@ -112,6 +131,11 @@ public final class SafeFileWriter
 		if (!Files.isRegularFile(from) || !Files.isWritable(from))
 		{
 			throw new AccessDeniedException(from.toString(), null, "The save target must be a writable regular file");
+		}
+		if (from.getFileSystem().supportedFileAttributeViews().contains("unix")
+			&& ((Number) Files.getAttribute(from, "unix:nlink")).intValue() > 1)
+		{
+			throw new IOException("The save target has multiple hard links; save to a new file to avoid breaking them");
 		}
 		FileMetadata.copy(from, to);
 		// COPY_ATTRIBUTES may silently omit ownership or security attributes. Do not publish a weaker replacement.

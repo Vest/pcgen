@@ -209,6 +209,43 @@ class SafeFileWriterTest
 	}
 
 	@Test
+	void write_should_updateTheReferentAndKeepTheSymlink() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		Path link = Files.createSymbolicLink(dir.resolve("link.pcg"), target.getFileName());
+
+		SafeFileWriter.write(link, writer -> writer.write("new"));
+
+		assertTrue(Files.isSymbolicLink(link));
+		assertEquals("new", Files.readString(target));
+		assertEquals("new", Files.readString(link));
+	}
+
+	@Test
+	void write_should_leaveDanglingSymlinksIntact() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+		Path link = Files.createSymbolicLink(dir.resolve("link.pcg"), Path.of("missing.pcg"));
+
+		assertThrows(IOException.class, () -> SafeFileWriter.write(link, writer -> writer.write("new")));
+		assertTrue(Files.isSymbolicLink(link));
+		assertEquals(List.of(link), listDir());
+	}
+
+	@Test
+	void write_should_rejectHardLinksInsteadOfSilentlySeparatingThem() throws IOException
+	{
+		assumeTrue(dir.getFileSystem().supportedFileAttributeViews().contains("unix"));
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		Path link = Files.createLink(dir.resolve("linked.pcg"), target);
+
+		assertThrows(IOException.class, () -> SafeFileWriter.write(target, writer -> writer.write("new")));
+		assertTrue(Files.isSameFile(target, link));
+		assertEquals("old", Files.readString(link));
+	}
+
+	@Test
 	void write_should_preserveMacAccessControlLists() throws Exception
 	{
 		assumeTrue(SystemUtils.IS_OS_MAC);
