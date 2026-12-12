@@ -212,11 +212,15 @@ public final class PCGIOHandler extends IOHandler
      *
      * @param pcToBeWritten the PlayerCharacter to write
      * @param out           the stream to be written to
+     * Writing a stream does not mark the character as saved. The stream is closed on return.
+     *
+     * @throws IOException if writing or closing the stream fails
      * @deprecated The write to a file method should be used in preference as it has safe backup handling.
      */
     @Deprecated
     @Override
     public void write(PlayerCharacter pcToBeWritten, GameMode mode, List<Campaign> campaigns, OutputStream out)
+        throws IOException
     {
         final String pcgString;
         pcgString = (new PCGVer2Creator(pcToBeWritten, mode, campaigns)).createPCGString();
@@ -224,12 +228,6 @@ public final class PCGIOHandler extends IOHandler
         try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8)))
         {
             bw.write(pcgString);
-            bw.flush();
-
-            pcToBeWritten.setDirty(false);
-        } catch (IOException ioe)
-        {
-            Logging.errorPrint("Exception in PCGIOHandler::write", ioe);
         }
     }
 
@@ -246,6 +244,7 @@ public final class PCGIOHandler extends IOHandler
      * @param outFile       The file to write the character to.
      * @throws IOException if the file cannot be written; it then keeps its previous content
      */
+    @Override
     public void write(PlayerCharacter pcToBeWritten, GameMode mode, List<Campaign> campaigns, File outFile)
         throws IOException
     {

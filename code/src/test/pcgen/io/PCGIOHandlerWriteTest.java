@@ -19,6 +19,7 @@ package pcgen.io;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.File;
 import java.io.IOException;
@@ -38,6 +39,17 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class PCGIOHandlerWriteTest
 {
+	@Test
+	void filenameWrite_should_preserveTheFileWhenGenerationFails(@TempDir Path dir) throws IOException
+	{
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "previous character");
+		PCGIOHandler handler = new PCGIOHandler();
+
+		assertThrows(NullPointerException.class, () -> handler.write(null, target.toString()));
+		assertEquals("previous character", Files.readString(target));
+		assertThrows(NullPointerException.class, () -> handler.write(null, null, null, target.toString()));
+		assertEquals("previous character", Files.readString(target));
+	}
 
 	/**
 	 * Test method for {@link PCGIOHandler#write(File, List)}: verifies that the

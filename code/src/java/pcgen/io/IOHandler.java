@@ -21,7 +21,6 @@ package pcgen.io;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -114,12 +113,7 @@ public abstract class IOHandler
 			throws FileNotFoundException, IOException
 		
 	{
-		try (OutputStream out = new FileOutputStream(filename))
-		{
-			File outFile = new File(filename);
-			createBackupForFile(outFile);
-			write(aPC, mode, campaigns, out);
-		}
+		write(aPC, mode, campaigns, new File(filename));
 	}
 
 	/**
@@ -173,5 +167,14 @@ public abstract class IOHandler
 	 * @param aPC   the PlayerCharacter to write
 	 * @param out   the stream to be written to
 	 */
-	protected abstract void write(PlayerCharacter aPC, GameMode mode, List<Campaign> campaigns, OutputStream out);
+	protected abstract void write(PlayerCharacter aPC, GameMode mode, List<Campaign> campaigns, OutputStream out)
+		throws IOException;
+
+	/**
+	 * Saves a character to a file and marks it saved only after replacement succeeds.
+	 *
+	 * @throws IOException if the file cannot be saved
+	 */
+	public abstract void write(PlayerCharacter aPC, GameMode mode, List<Campaign> campaigns, File file)
+		throws IOException;
 }
