@@ -827,11 +827,7 @@ public final class PCGenFrame extends JFrame implements UIDelegate, CharacterSel
 				LanguageBundle.getString("in_savePartyFailMsg")); //$NON-NLS-1$
 			return false;
 		}
-		if (!CharacterManager.saveCurrentParty(this))
-		{
-			return showSavePartyChooser();
-		}
-		return true;
+		return CharacterManager.saveCurrentParty(this);
 	}
 
 	boolean saveAllCharacters()
