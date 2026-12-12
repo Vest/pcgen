@@ -508,6 +508,7 @@ public final class PCGIOHandler extends IOHandler
         String[] files = new String[characterFiles.size()];
         Arrays.setAll(files, i -> FileHelper.findRelativePath(partyFile, characterFiles.get(i)));
         String filesLine = StringUtils.join(files, ',');
+        createBackupForFile(partyFile);
         // Same line ending as .pcg files, so party files are identical on every OS.
         String eol = IOConstants.LINE_SEP;
         SafeFileWriter.write(partyFile.toPath(), writer -> writer.write(versionLine + eol + filesLine + eol));

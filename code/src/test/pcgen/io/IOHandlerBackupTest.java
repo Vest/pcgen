@@ -23,8 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import pcgen.system.PCGenSettings;
+import pcgen.system.PCGenPropBundle;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,11 +58,33 @@ class IOHandlerBackupTest
 	}
 
 	@Test
+	void partyWrite_should_backUpThePreviousVersion() throws IOException
+	{
+		Path target = Files.writeString(dir.resolve("party.pcp"), "previous party");
+
+		PCGIOHandler.write(target.toFile(), List.of());
+
+		assertEquals("previous party", Files.readString(dir.resolve("party.pcp.bak")));
+		assertEquals("VERSION:" + PCGenPropBundle.getVersionNumber() + "\n\n", Files.readString(target));
+	}
+
+	@Test
+	void partyWrite_should_keepTheOriginalWhenBackupFails() throws IOException
+	{
+		Path target = Files.writeString(dir.resolve("party.pcp"), "previous party");
+		Path blocker = Files.writeString(dir.resolve("backups"), "not a folder");
+		PCGenSettings.getInstance().setProperty(PCGenSettings.BACKUP_PCG_PATH, blocker.toString());
+
+		assertThrows(IOException.class, () -> PCGIOHandler.write(target.toFile(), List.of()));
+		assertEquals("previous party", Files.readString(target));
+	}
+
+	@Test
 	void backup_should_useTheTargetDirectoryWhenUnset() throws IOException
 	{
 		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
 
-		new PCGIOHandler().createBackupForFile(target.toFile());
+		IOHandler.createBackupForFile(target.toFile());
 
 		assertEquals("old", Files.readString(dir.resolve("hero.pcg.bak")));
 		assertEquals("old", Files.readString(target));
@@ -74,7 +98,7 @@ class IOHandlerBackupTest
 		try
 		{
 			Files.writeString(target, "old");
-			new PCGIOHandler().createBackupForFile(target.toFile());
+			IOHandler.createBackupForFile(target.toFile());
 			assertEquals("old", Files.readString(backup));
 			assertEquals("old", Files.readString(target));
 		}
@@ -92,7 +116,7 @@ class IOHandlerBackupTest
 		Path blocker = Files.writeString(dir.resolve("backups"), "not a folder");
 		PCGenSettings.getInstance().setProperty(PCGenSettings.BACKUP_PCG_PATH, blocker.toString());
 
-		assertThrows(IOException.class, () -> new PCGIOHandler().createBackupForFile(target.toFile()));
+		assertThrows(IOException.class, () -> IOHandler.createBackupForFile(target.toFile()));
 		assertEquals("old", Files.readString(target));
 		assertEquals("not a folder", Files.readString(blocker));
 	}
@@ -103,7 +127,7 @@ class IOHandlerBackupTest
 		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
 		PCGenSettings.getInstance().setProperty(PCGenSettings.BACKUP_PCG_PATH, "invalid\0path");
 
-		assertThrows(IOException.class, () -> new PCGIOHandler().createBackupForFile(target.toFile()));
+		assertThrows(IOException.class, () -> IOHandler.createBackupForFile(target.toFile()));
 		assertEquals("old", Files.readString(target));
 	}
 }
