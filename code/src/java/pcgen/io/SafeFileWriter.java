@@ -80,9 +80,16 @@ public final class SafeFileWriter
 			copyPermissions(absoluteTarget, temp);
 			replace(temp, absoluteTarget);
 		}
-		catch (IOException | RuntimeException e)
+		catch (IOException | RuntimeException | Error e)
 		{
-			Files.deleteIfExists(temp);
+			try
+			{
+				Files.deleteIfExists(temp);
+			}
+			catch (IOException | RuntimeException cleanupFailure)
+			{
+				e.addSuppressed(cleanupFailure);
+			}
 			throw e;
 		}
 	}

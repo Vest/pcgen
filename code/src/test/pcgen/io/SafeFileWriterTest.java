@@ -18,6 +18,7 @@
 package pcgen.io;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -90,6 +91,46 @@ class SafeFileWriterTest
 		assertEquals("disk full", failure.getMessage());
 		assertEquals("old", Files.readString(target), "A failed save must not touch the existing file");
 		assertEquals(List.of(target), listDir(), "The partial temporary file is removed");
+	}
+
+	@Test
+	void write_should_cleanUpAfterAnError() throws IOException
+	{
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		AssertionError failure = new AssertionError("content failed");
+
+		assertSame(failure, assertThrows(AssertionError.class, () -> SafeFileWriter.write(target, writer -> {
+			writer.write("partial");
+			throw failure;
+		})));
+		assertEquals("old", Files.readString(target));
+		assertEquals(List.of(target), listDir());
+	}
+
+	@Test
+	void write_should_preserveTheCauseWhenCleanupFails() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		Set<PosixFilePermission> originalPermissions = Files.getPosixFilePermissions(dir);
+		IOException failure = new IOException("content failed");
+		try
+		{
+			Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r-x------"));
+			assumeTrue(!Files.isWritable(dir), "Requires a user subject to directory permissions");
+			Files.setPosixFilePermissions(dir, originalPermissions);
+			assertSame(failure, assertThrows(IOException.class, () -> SafeFileWriter.write(target, writer -> {
+				writer.write("partial");
+				Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r-x------"));
+				throw failure;
+			})));
+			assertEquals(1, failure.getSuppressed().length);
+			assertEquals("old", Files.readString(target));
+		}
+		finally
+		{
+			Files.setPosixFilePermissions(dir, originalPermissions);
+		}
 	}
 
 	@Test
