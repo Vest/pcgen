@@ -23,7 +23,6 @@ import java.io.Writer;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -116,14 +115,6 @@ public final class SafeFileWriter
 
 	private static void replace(Path temp, Path target) throws IOException
 	{
-		try
-		{
-			Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-		}
-		catch (AtomicMoveNotSupportedException e)
-		{
-			// The temporary file is in the target's folder, so this only happens on unusual file systems.
-			Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-		}
+		Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 	}
 }
