@@ -27,7 +27,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.util.UUID;
 
 /**
  * Saves files so that a failure or crash never leaves a partly written or missing file:
@@ -66,10 +65,10 @@ public final class SafeFileWriter
 	public static void write(Path target, Content content) throws IOException
 	{
 		Path absoluteTarget = target.toAbsolutePath();
-		Path temp = absoluteTarget.resolveSibling(".pcgen-" + UUID.randomUUID() + ".tmp"); //$NON-NLS-1$ //$NON-NLS-2$
-		try
+		try (TemporarySaveFile stage = TemporarySaveFile.create(absoluteTarget.getParent()))
 		{
-			// CREATE_NEW applies the default permissions, as a directly created file would get.
+			Path temp = stage.file();
+			// The private directory protects content while the file has its default permissions.
 			try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
 				Writer writer = new BufferedWriter(Channels.newWriter(channel, StandardCharsets.UTF_8)))
 			{
@@ -79,18 +78,7 @@ public final class SafeFileWriter
 			}
 			copyPermissions(absoluteTarget, temp);
 			replace(temp, absoluteTarget);
-		}
-		catch (IOException | RuntimeException | Error e)
-		{
-			try
-			{
-				Files.deleteIfExists(temp);
-			}
-			catch (IOException | RuntimeException cleanupFailure)
-			{
-				e.addSuppressed(cleanupFailure);
-			}
-			throw e;
+			stage.committed();
 		}
 	}
 

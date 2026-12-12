@@ -156,6 +156,38 @@ class SafeFileWriterTest
 	}
 
 	@Test
+	void write_should_protectStagedContentBeforeApplyingFinalPermissions() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rw-------"));
+
+		SafeFileWriter.write(target, writer -> {
+			writer.write("private content");
+			writer.flush();
+			Path stage = listDir().stream().filter(Files::isDirectory).findFirst().orElseThrow();
+			assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(stage));
+			assertEquals("old", Files.readString(target));
+		});
+
+		assertEquals("private content", Files.readString(target));
+		assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(target));
+		assertEquals(List.of(target), listDir());
+	}
+
+	@Test
+	void write_should_keepDefaultPermissionsForNewPosixFiles() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+		Path direct = Files.writeString(dir.resolve("direct.pcg"), "direct");
+		Path target = dir.resolve("new.pcg");
+
+		SafeFileWriter.write(target, writer -> writer.write("new"));
+
+		assertEquals(Files.getPosixFilePermissions(direct), Files.getPosixFilePermissions(target));
+	}
+
+	@Test
 	void write_should_keepThePermissionsOfTheReplacedFile() throws IOException
 	{
 		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"), "POSIX permissions only");
