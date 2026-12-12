@@ -86,6 +86,18 @@ class IOHandlerBackupTest
 	}
 
 	@Test
+	void backup_should_abortWhenTheConfiguredDirectoryIsAFile() throws IOException
+	{
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		Path blocker = Files.writeString(dir.resolve("backups"), "not a folder");
+		PCGenSettings.getInstance().setProperty(PCGenSettings.BACKUP_PCG_PATH, blocker.toString());
+
+		assertThrows(IOException.class, () -> new PCGIOHandler().createBackupForFile(target.toFile()));
+		assertEquals("old", Files.readString(target));
+		assertEquals("not a folder", Files.readString(blocker));
+	}
+
+	@Test
 	void backup_should_reportInvalidPathsAsSaveErrors() throws IOException
 	{
 		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");

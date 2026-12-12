@@ -120,6 +120,7 @@ public abstract class IOHandler
 	/**
 	 * Copy the specified file to the backup folder, but only if backups are enabled,
 	 * the file exists and the file is not empty. The file itself stays in place.
+	 * A backup failure aborts the save rather than discarding the only previous version.
 	 *  
 	 * @param outFile The file to be backed up.
 	 */
@@ -141,11 +142,7 @@ public abstract class IOHandler
 			{
 				throw new IOException("Invalid character backup directory", e);
 			}
-			catch (IOException e)
-			{
-				// The original stays in place, so the save can still go ahead safely.
-				Logging.errorPrint("Could not back up " + outFile + " before saving it", e); //$NON-NLS-1$ //$NON-NLS-2$
-			}
+
 		}
 	}
 

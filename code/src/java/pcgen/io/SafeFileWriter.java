@@ -29,8 +29,6 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.NoSuchFileException;
-import java.nio.file.attribute.AclFileAttributeView;
-import java.nio.file.attribute.PosixFileAttributes;
 
 /**
  * Saves files so that a failure or crash never leaves a partly written or missing file:
@@ -115,8 +113,13 @@ public final class SafeFileWriter
 	public static Path backup(Path file, Path backupDir) throws IOException
 	{
 		Files.createDirectories(backupDir);
-		Path backup = backupDir.resolve(file.getFileName().toString() + BACKUP_SUFFIX);
-		Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+		Path backup = backupDir.resolve(file.getFileName().toString() + BACKUP_SUFFIX).toAbsolutePath();
+		try (TemporarySaveFile stage = TemporarySaveFile.create(backup.getParent()))
+		{
+			FileMetadata.copy(file, stage.file());
+			replace(stage.file(), backup);
+			stage.committed();
+		}
 		return backup;
 	}
 
@@ -138,26 +141,7 @@ public final class SafeFileWriter
 			throw new IOException("The save target has multiple hard links; save to a new file to avoid breaking them");
 		}
 		FileMetadata.copy(from, to);
-		// COPY_ATTRIBUTES may silently omit ownership or security attributes. Do not publish a weaker replacement.
-		if (Files.getFileStore(from).supportsFileAttributeView("owner") && !Files.getOwner(from).equals(Files.getOwner(to)))
-		{
-			throw new IOException("Could not preserve the save target's owner");
-		}
-		if (Files.getFileStore(from).supportsFileAttributeView("posix"))
-		{
-			PosixFileAttributes original = Files.readAttributes(from, PosixFileAttributes.class);
-			PosixFileAttributes replacement = Files.readAttributes(to, PosixFileAttributes.class);
-			if (!original.group().equals(replacement.group()) || !original.permissions().equals(replacement.permissions()))
-			{
-				throw new IOException("Could not preserve the save target's group and permissions");
-			}
-		}
-		AclFileAttributeView originalAcl = Files.getFileAttributeView(from, AclFileAttributeView.class);
-		if (originalAcl != null
-			&& !originalAcl.getAcl().equals(Files.getFileAttributeView(to, AclFileAttributeView.class).getAcl()))
-		{
-			throw new IOException("Could not preserve the save target's access control list");
-		}
+
 	}
 
 	private static void replace(Path temp, Path target) throws IOException

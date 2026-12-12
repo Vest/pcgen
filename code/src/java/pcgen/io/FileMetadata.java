@@ -23,6 +23,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
 
 import org.apache.commons.lang3.SystemUtils;
 
@@ -42,6 +44,7 @@ final class FileMetadata
 		if (!SystemUtils.IS_OS_MAC)
 		{
 			Files.copy(source, destination, StandardCopyOption.COPY_ATTRIBUTES);
+			verifyAccess(source, destination);
 			return;
 		}
 		// Absolute arguments and no shell prevent filenames from becoming options or commands.
@@ -58,6 +61,7 @@ final class FileMetadata
 			// cp -p preserves ACLs but does not retain the original birth time.
 			Files.getFileAttributeView(destination, BasicFileAttributeView.class).setTimes(null, null,
 				Files.readAttributes(source, BasicFileAttributes.class).creationTime());
+			verifyAccess(source, destination);
 		}
 		catch (InterruptedException e)
 		{
@@ -68,4 +72,30 @@ final class FileMetadata
 			throw new IOException("Interrupted while preserving file metadata", e);
 		}
 	}
+
+	/** Rejects copies whose provider silently omitted ownership or access rules. */
+	private static void verifyAccess(Path from, Path to) throws IOException
+	{
+		// COPY_ATTRIBUTES may silently omit ownership or security attributes. Do not publish a weaker replacement.
+		if (Files.getFileStore(from).supportsFileAttributeView("owner") && !Files.getOwner(from).equals(Files.getOwner(to)))
+		{
+			throw new IOException("Could not preserve the save target's owner");
+		}
+		if (Files.getFileStore(from).supportsFileAttributeView("posix"))
+		{
+			PosixFileAttributes original = Files.readAttributes(from, PosixFileAttributes.class);
+			PosixFileAttributes replacement = Files.readAttributes(to, PosixFileAttributes.class);
+			if (!original.group().equals(replacement.group()) || !original.permissions().equals(replacement.permissions()))
+			{
+				throw new IOException("Could not preserve the save target's group and permissions");
+			}
+		}
+		AclFileAttributeView originalAcl = Files.getFileAttributeView(from, AclFileAttributeView.class);
+		if (originalAcl != null
+			&& !originalAcl.getAcl().equals(Files.getFileAttributeView(to, AclFileAttributeView.class).getAcl()))
+		{
+			throw new IOException("Could not preserve the save target's access control list");
+		}
+	}
+
 }

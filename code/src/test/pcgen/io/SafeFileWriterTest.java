@@ -329,6 +329,27 @@ class SafeFileWriterTest
 	}
 
 	@Test
+	void backup_should_keepTheOlderBackupWhenReadingFails() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "current");
+		Path backup = Files.writeString(dir.resolve("hero.pcg.bak"), "previous backup");
+		Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("---------"));
+		try
+		{
+			assumeTrue(!Files.isReadable(target), "Requires a user subject to file permissions");
+			assertThrows(IOException.class, () -> SafeFileWriter.backup(target, dir));
+			assertEquals("previous backup", Files.readString(backup));
+			assertEquals(2, listDir().size(), "No partial backup or staging directory remains");
+		}
+		finally
+		{
+			Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rw-------"));
+		}
+		assertEquals("current", Files.readString(target));
+	}
+
+	@Test
 	void backup_should_replaceAnOlderBackup() throws IOException
 	{
 		Path target = dir.resolve("hero.pcg");
