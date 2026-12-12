@@ -250,6 +250,24 @@ class SafeFileWriterTest
 	}
 
 	@Test
+	void write_should_removeInheritedMacAclsFromStagingDirectories() throws Exception
+	{
+		assumeTrue(SystemUtils.IS_OS_MAC);
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		assertEquals(0, new ProcessBuilder("/bin/chmod", "+a",
+			"everyone allow read,execute,file_inherit,directory_inherit", dir.toString())
+			.inheritIO().start().waitFor());
+
+		SafeFileWriter.write(target, writer -> {
+			Path stage = listDir().stream().filter(Files::isDirectory).findFirst().orElseThrow();
+			assertEquals(List.of(), readMacAcl(stage));
+			writer.write("new");
+		});
+
+		assertEquals("new", Files.readString(target));
+	}
+
+	@Test
 	void write_should_preserveMacAccessControlLists() throws Exception
 	{
 		assumeTrue(SystemUtils.IS_OS_MAC);
@@ -265,11 +283,19 @@ class SafeFileWriterTest
 	}
 
 	/** Reads only ACL entries, excluding the listing's filename, owner, and timestamps. */
-	private List<String> readMacAcl(Path file) throws Exception
+	private List<String> readMacAcl(Path file) throws IOException
 	{
-		Process process = new ProcessBuilder("/bin/ls", "-le", file.toString()).start();
+		Process process = new ProcessBuilder("/bin/ls", "-led", file.toString()).start();
 		String listing = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		assertEquals(0, process.waitFor());
+		try
+		{
+			assertEquals(0, process.waitFor());
+		}
+		catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+			throw new IOException("Interrupted while reading test ACLs", e);
+		}
 		return listing.lines().skip(1).toList();
 	}
 

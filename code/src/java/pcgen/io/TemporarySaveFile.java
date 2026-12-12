@@ -78,7 +78,24 @@ final class TemporarySaveFile implements AutoCloseable
 		{
 			throw new IOException("The destination filesystem cannot restrict access to temporary save files");
 		}
-		return new TemporarySaveFile(Files.createTempDirectory(parent, ".pcgen-save-", access));
+		TemporarySaveFile stage = new TemporarySaveFile(Files.createTempDirectory(parent, ".pcgen-save-", access));
+		try
+		{
+			FileMetadata.restrictDirectory(stage.directory);
+			return stage;
+		}
+		catch (IOException | RuntimeException | Error e)
+		{
+			try
+			{
+				stage.close();
+			}
+			catch (IOException | RuntimeException cleanupFailure)
+			{
+				e.addSuppressed(cleanupFailure);
+			}
+			throw e;
+		}
 	}
 
 	Path file()

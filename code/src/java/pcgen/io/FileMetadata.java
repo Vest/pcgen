@@ -48,30 +48,44 @@ final class FileMetadata
 			return;
 		}
 		// Absolute arguments and no shell prevent filenames from becoming options or commands.
-		Process process = new ProcessBuilder("/bin/cp", "-p", source.toAbsolutePath().toString(),
-			destination.toAbsolutePath().toString()).redirectErrorStream(true)
+		runMacTool("/bin/cp", "-p", source.toAbsolutePath().toString(), destination.toAbsolutePath().toString());
+		// cp -p preserves ACLs but does not retain the original birth time.
+		Files.getFileAttributeView(destination, BasicFileAttributeView.class).setTimes(null, null,
+			Files.readAttributes(source, BasicFileAttributes.class).creationTime());
+		verifyAccess(source, destination);
+	}
+
+	/** Removes inherited macOS ACLs that can grant access despite an owner-only POSIX mode. */
+	static void restrictDirectory(Path directory) throws IOException
+	{
+		if (SystemUtils.IS_OS_MAC)
+		{
+			runMacTool("/bin/chmod", "-N", directory.toAbsolutePath().toString());
+		}
+	}
+
+	/** Runs a fixed system utility and waits for its writer to stop before allowing cleanup. */
+	private static void runMacTool(String... command) throws IOException
+	{
+		Process process = new ProcessBuilder(command).redirectErrorStream(true)
 			.redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
 		try
 		{
 			int result = process.waitFor();
 			if (result != 0)
 			{
-				throw new IOException("Could not preserve macOS file metadata (copy exit code " + result + ")");
+				throw new IOException("Could not preserve macOS file access rules (exit code " + result + ")");
 			}
-			// cp -p preserves ACLs but does not retain the original birth time.
-			Files.getFileAttributeView(destination, BasicFileAttributeView.class).setTimes(null, null,
-				Files.readAttributes(source, BasicFileAttributes.class).creationTime());
-			verifyAccess(source, destination);
 		}
 		catch (InterruptedException e)
 		{
 			process.destroyForcibly();
-			// Do not remove the staging directory until its writer has stopped.
 			process.onExit().join();
 			Thread.currentThread().interrupt();
 			throw new IOException("Interrupted while preserving file metadata", e);
 		}
 	}
+
 
 	/** Rejects copies whose provider silently omitted ownership or access rules. */
 	private static void verifyAccess(Path from, Path to) throws IOException
