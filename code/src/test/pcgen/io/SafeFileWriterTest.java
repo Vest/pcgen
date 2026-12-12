@@ -37,6 +37,10 @@ import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.UserDefinedFileAttributeView;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -311,6 +315,79 @@ class SafeFileWriterTest
 		assertThrows(IOException.class, () -> SafeFileWriter.write(target, writer -> writer.write("new")));
 		assertEquals("old", Files.readString(target));
 		assertEquals(List.of(target), listDir());
+	}
+
+	@Test
+	void write_should_notReplaceTheBackupWhenContentFails() throws IOException
+	{
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "current");
+		Path backup = Files.writeString(dir.resolve("hero.pcg.bak"), "older");
+
+		assertThrows(IOException.class, () -> SafeFileWriter.write(target, writer -> {
+			writer.write("partial");
+			throw new IOException("content failed");
+		}, () -> SafeFileWriter.backup(target, dir)));
+
+		assertEquals("current", Files.readString(target));
+		assertEquals("older", Files.readString(backup));
+	}
+
+	@Test
+	void write_should_serializeBackupAndReplacement() throws Exception
+	{
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		CountDownLatch firstWriting = new CountDownLatch(1);
+		CountDownLatch releaseFirst = new CountDownLatch(1);
+		CountDownLatch secondStarted = new CountDownLatch(1);
+		try (var workers = Executors.newFixedThreadPool(2))
+		{
+			var first = workers.submit(() -> {
+				SafeFileWriter.write(target, writer -> {
+					firstWriting.countDown();
+					await(releaseFirst);
+					writer.write("first");
+				}, () -> SafeFileWriter.backup(target, dir));
+				return null;
+			});
+			try
+			{
+				assertTrue(firstWriting.await(10, TimeUnit.SECONDS));
+				var second = workers.submit(() -> {
+					secondStarted.countDown();
+					SafeFileWriter.write(target, writer -> writer.write("second"),
+						() -> SafeFileWriter.backup(target, dir));
+					return null;
+				});
+				assertTrue(secondStarted.await(10, TimeUnit.SECONDS));
+				assertThrows(TimeoutException.class, () -> second.get(1, TimeUnit.SECONDS));
+				releaseFirst.countDown();
+				first.get(10, TimeUnit.SECONDS);
+				second.get(10, TimeUnit.SECONDS);
+			}
+			finally
+			{
+				releaseFirst.countDown();
+			}
+		}
+		assertEquals("second", Files.readString(target));
+		assertEquals("first", Files.readString(dir.resolve("hero.pcg.bak")));
+	}
+
+	/** Adapts an interruptible test barrier to the content writer's checked exception contract. */
+	private void await(CountDownLatch latch) throws IOException
+	{
+		try
+		{
+			if (!latch.await(10, TimeUnit.SECONDS))
+			{
+				throw new IOException("Timed out waiting for the test barrier");
+			}
+		}
+		catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+			throw new IOException("Interrupted at the test barrier", e);
+		}
 	}
 
 	@Test

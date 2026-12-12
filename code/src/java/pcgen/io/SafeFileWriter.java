@@ -55,6 +55,14 @@ public final class SafeFileWriter
 	{
 	}
 
+	/** Creates a required backup immediately before the saved file is replaced. */
+	@FunctionalInterface
+	public interface Backup
+	{
+		/** @throws IOException if the backup cannot be created and the save must abort */
+		void create() throws IOException;
+	}
+
 	/**
 	 * Replaces {@code target} with the given UTF-8 content. Until the final rename the target keeps
 	 * its old content; on failure the temporary file is removed and the target is untouched. An
@@ -65,6 +73,20 @@ public final class SafeFileWriter
 	 * @throws IOException if the content cannot be written or the target cannot be replaced
 	 */
 	public static void write(Path target, Content content) throws IOException
+	{
+		write(target, content, null);
+	}
+
+	/**
+	 * Serializes staging, backup, and replacement within this JVM. A backup is attempted only
+	 * after the new content has been written successfully; other processes need their own coordination.
+	 *
+	 * @param target the file to create or replace
+	 * @param content supplies the complete new content
+	 * @param backup the backup operation, or {@code null} when no backup is requested
+	 * @throws IOException if staging, backup, or replacement fails
+	 */
+	public static synchronized void write(Path target, Content content, Backup backup) throws IOException
 	{
 		Path absoluteTarget = resolveTarget(target);
 		try (TemporarySaveFile stage = TemporarySaveFile.create(absoluteTarget.getParent()))
@@ -77,6 +99,10 @@ public final class SafeFileWriter
 				content.writeTo(writer);
 				writer.flush();
 				channel.force(true);
+			}
+			if (backup != null)
+			{
+				backup.create();
 			}
 			replace(temp, absoluteTarget);
 			stage.committed();
@@ -110,7 +136,7 @@ public final class SafeFileWriter
 	 * @return the backup file
 	 * @throws IOException if the backup cannot be written
 	 */
-	public static Path backup(Path file, Path backupDir) throws IOException
+	public static synchronized Path backup(Path file, Path backupDir) throws IOException
 	{
 		Files.createDirectories(backupDir);
 		Path backup = backupDir.resolve(file.getFileName().toString() + BACKUP_SUFFIX).toAbsolutePath();

@@ -251,10 +251,8 @@ public final class PCGIOHandler extends IOHandler
         final String pcgString;
         pcgString = (new PCGVer2Creator(pcToBeWritten, mode, campaigns)).createPCGString();
 
-        // Do backup now that we have the character ready to save
-        createBackupForFile(outFile);
-
-        SafeFileWriter.write(outFile.toPath(), writer -> writer.write(pcgString));
+        SafeFileWriter.write(outFile.toPath(), writer -> writer.write(pcgString),
+            () -> createBackupForFile(outFile));
         pcToBeWritten.setDirty(false);
     }
 
@@ -508,10 +506,10 @@ public final class PCGIOHandler extends IOHandler
         String[] files = new String[characterFiles.size()];
         Arrays.setAll(files, i -> FileHelper.findRelativePath(partyFile, characterFiles.get(i)));
         String filesLine = StringUtils.join(files, ',');
-        createBackupForFile(partyFile);
         // Same line ending as .pcg files, so party files are identical on every OS.
         String eol = IOConstants.LINE_SEP;
-        SafeFileWriter.write(partyFile.toPath(), writer -> writer.write(versionLine + eol + filesLine + eol));
+        SafeFileWriter.write(partyFile.toPath(), writer -> writer.write(versionLine + eol + filesLine + eol),
+            () -> createBackupForFile(partyFile));
     }
 
     /**
