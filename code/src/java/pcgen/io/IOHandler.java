@@ -139,11 +139,11 @@ public abstract class IOHandler
 			{
 				SafeFileWriter.backup(outFile.toPath(), Path.of(backupPcgPath));
 			}
-			catch (InvalidPathException e)
+			catch (IOException | InvalidPathException e)
 			{
-				throw new IOException("Invalid character backup directory", e);
+				throw new IOException("Could not create the required backup. Check the backup folder in Preferences. "
+					+ e.getLocalizedMessage(), e);
 			}
-
 		}
 	}
 

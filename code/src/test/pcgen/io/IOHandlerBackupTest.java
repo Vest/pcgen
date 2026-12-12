@@ -19,6 +19,7 @@ package pcgen.io;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -116,7 +117,11 @@ class IOHandlerBackupTest
 		Path blocker = Files.writeString(dir.resolve("backups"), "not a folder");
 		PCGenSettings.getInstance().setProperty(PCGenSettings.BACKUP_PCG_PATH, blocker.toString());
 
-		assertThrows(IOException.class, () -> IOHandler.createBackupForFile(target.toFile()));
+		IOException failure = assertThrows(IOException.class, () -> IOHandler.createBackupForFile(target.toFile()));
+		assertTrue(failure.getMessage().contains("backup"));
+		assertTrue(failure.getMessage().contains("Preferences"));
+		assertTrue(failure.getMessage().contains(blocker.toString()));
+		assertTrue(failure.getCause() instanceof IOException);
 		assertEquals("old", Files.readString(target));
 		assertEquals("not a folder", Files.readString(blocker));
 	}
@@ -127,7 +132,9 @@ class IOHandlerBackupTest
 		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
 		PCGenSettings.getInstance().setProperty(PCGenSettings.BACKUP_PCG_PATH, "invalid\0path");
 
-		assertThrows(IOException.class, () -> IOHandler.createBackupForFile(target.toFile()));
+		IOException failure = assertThrows(IOException.class, () -> IOHandler.createBackupForFile(target.toFile()));
+		assertTrue(failure.getMessage().contains("backup"));
+		assertTrue(failure.getMessage().contains("Preferences"));
 		assertEquals("old", Files.readString(target));
 	}
 }
