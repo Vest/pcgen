@@ -503,21 +503,15 @@ public final class PCGIOHandler extends IOHandler
         return fileList;
     }
 
-    public static void write(File partyFile, List<File> characterFiles)
+    public static void write(File partyFile, List<File> characterFiles) throws IOException
     {
         String versionLine = "VERSION:" + PCGenPropBundle.getVersionNumber();
         String[] files = new String[characterFiles.size()];
         Arrays.setAll(files, i -> FileHelper.findRelativePath(partyFile, characterFiles.get(i)));
         String filesLine = StringUtils.join(files, ',');
-        try
-        {
-            // Same line ending as .pcg files, so party files are identical on every OS.
-            String eol = IOConstants.LINE_SEP;
-            SafeFileWriter.write(partyFile.toPath(), writer -> writer.write(versionLine + eol + filesLine + eol));
-        } catch (IOException ex)
-        {
-            Logging.errorPrint("Could not save the party file: " + partyFile.getAbsolutePath(), ex);
-        }
+        // Same line ending as .pcg files, so party files are identical on every OS.
+        String eol = IOConstants.LINE_SEP;
+        SafeFileWriter.write(partyFile.toPath(), writer -> writer.write(versionLine + eol + filesLine + eol));
     }
 
     /**

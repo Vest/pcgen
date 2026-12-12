@@ -597,7 +597,7 @@ public final class PCGenActionMap extends ActionMap
 		@Override
 		public void actionPerformed(ActionEvent e)
 		{
-			if (frame.saveAllCharacters() && !CharacterManager.saveCurrentParty())
+			if (frame.saveAllCharacters() && !CharacterManager.saveCurrentParty(frame))
 			{
 				frame.showSavePartyChooser();
 			}

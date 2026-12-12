@@ -440,7 +440,7 @@ public final class CharacterManager
 		return true;
 	}
 
-	public static boolean saveCurrentParty()
+	public static boolean saveCurrentParty(UIDelegate delegate)
 	{
 		File file = CHARACTERS.getFileRef().get();
 		if (file == null)
@@ -448,8 +448,18 @@ public final class CharacterManager
 			return false;
 		}
 		Logging.log(Logging.INFO, "Saving party " + file.getAbsolutePath()); //$NON-NLS-1$
-		CHARACTERS.save();
-		return true;
+		try
+		{
+			CHARACTERS.save();
+			return true;
+		}
+		catch (IOException | RuntimeException e)
+		{
+			Logging.errorPrint("Could not save party " + file, e);
+			delegate.showErrorMessage(Constants.APPLICATION_NAME,
+				LanguageBundle.getFormattedString("in_saveFailMsg", file.getName()));
+			return false;
+		}
 	}
 
 	/**
