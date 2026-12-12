@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Path;
+import java.nio.file.InvalidPathException;
 import java.util.List;
 
 import pcgen.core.Campaign;
@@ -122,7 +123,7 @@ public abstract class IOHandler
 	 *  
 	 * @param outFile The file to be backed up.
 	 */
-	public void createBackupForFile(File outFile)
+	public void createBackupForFile(File outFile) throws IOException
 	{
 		// Make a backup of the old file, if it exists and isn't empty
 		if (PCGenSettings.getCreatePcgBackup() && outFile.exists() && outFile.length() > 0)
@@ -130,11 +131,15 @@ public abstract class IOHandler
 			String backupPcgPath = PCGenSettings.getBackupPcgDir();
 			if (backupPcgPath == null || backupPcgPath.isEmpty())
 			{
-				backupPcgPath = outFile.getParent();
+				backupPcgPath = outFile.getAbsoluteFile().getParent();
 			}
 			try
 			{
 				SafeFileWriter.backup(outFile.toPath(), Path.of(backupPcgPath));
+			}
+			catch (InvalidPathException e)
+			{
+				throw new IOException("Invalid character backup directory", e);
 			}
 			catch (IOException e)
 			{
