@@ -65,6 +65,10 @@ public class PartyFacadeImpl extends DefaultListFacade<CharacterFacade> implemen
 		fileRef.set(file);
 	}
 
+	/**
+	 * Saves the party to its selected file.
+	 * @throws IOException if the party or its required backup cannot be written
+	 */
 	public void save() throws IOException
 	{
 		File partyFile = fileRef.get();

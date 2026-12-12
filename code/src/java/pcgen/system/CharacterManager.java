@@ -434,6 +434,12 @@ public final class CharacterManager
 		return true;
 	}
 
+	/**
+	 * Saves the current party and reports failures through its UI host.
+	 *
+	 * @param delegate displays save errors
+	 * @return whether the party was saved; false also indicates that a filename is still needed
+	 */
 	public static boolean saveCurrentParty(UIDelegate delegate)
 	{
 		File file = CHARACTERS.getFileRef().get();

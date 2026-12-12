@@ -29,8 +29,8 @@ import pcgen.facade.core.CharacterFacade;
 import pcgen.facade.util.DefaultReferenceFacade;
 import pcgen.facade.util.event.ListEvent;
 import pcgen.facade.util.event.ListListener;
-import pcgen.gui2.facade.PartyFacadeImpl;
 import pcgen.gui2.facade.MockUIDelegate;
+import pcgen.gui2.facade.PartyFacadeImpl;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

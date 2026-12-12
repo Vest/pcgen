@@ -25,8 +25,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import pcgen.system.PCGenSettings;
 import pcgen.system.PCGenPropBundle;
+import pcgen.system.PCGenSettings;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

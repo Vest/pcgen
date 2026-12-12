@@ -24,8 +24,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.Path;
 import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.List;
 
 import pcgen.core.Campaign;
@@ -176,6 +176,10 @@ public abstract class IOHandler
 	/**
 	 * Saves a character to a file and marks it saved only after replacement succeeds.
 	 *
+	 * @param aPC the character to save
+	 * @param mode the character's game mode
+	 * @param campaigns the character's sources
+	 * @param file the destination file
 	 * @throws IOException if the file cannot be saved
 	 */
 	public abstract void write(PlayerCharacter aPC, GameMode mode, List<Campaign> campaigns, File file)

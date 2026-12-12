@@ -23,12 +23,12 @@ import java.io.Writer;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -224,7 +224,6 @@ public final class SafeFileWriter
 			throw new IOException("The save target has multiple hard links; save to a new file to avoid breaking them");
 		}
 		FileMetadata.copy(from, to);
-
 	}
 
 	private static void replace(Path temp, Path target) throws IOException

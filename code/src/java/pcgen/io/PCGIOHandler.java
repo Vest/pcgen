@@ -499,6 +499,13 @@ public final class PCGIOHandler extends IOHandler
         return fileList;
     }
 
+    /**
+     * Saves a party's character filenames with the configured backup policy.
+     *
+     * @param partyFile the party file to create or replace
+     * @param characterFiles the ordered character files in the party
+     * @throws IOException if staging, backup, or replacement fails
+     */
     public static void write(File partyFile, List<File> characterFiles) throws IOException
     {
         String versionLine = "VERSION:" + PCGenPropBundle.getVersionNumber();
