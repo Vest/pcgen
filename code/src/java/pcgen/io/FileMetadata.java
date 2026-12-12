@@ -111,10 +111,11 @@ final class FileMetadata
 	/** Rejects copies whose provider silently omitted ownership or access rules. */
 	private static void verifyAccess(Path from, Path to) throws IOException
 	{
+		// Matching permission bits alone is insufficient: a new owner or group can grant access to different people.
 		// COPY_ATTRIBUTES may silently omit ownership or security attributes. Do not publish a weaker replacement.
 		if (Files.getFileStore(from).supportsFileAttributeView("owner") && !Files.getOwner(from).equals(Files.getOwner(to)))
 		{
-			throw new IOException("Could not preserve the save target's owner");
+			throw new IOException("Could not preserve the save target's owner. Use Save As to create a new file.");
 		}
 		if (Files.getFileStore(from).supportsFileAttributeView("posix"))
 		{
@@ -122,14 +123,16 @@ final class FileMetadata
 			PosixFileAttributes replacement = Files.readAttributes(to, PosixFileAttributes.class);
 			if (!original.group().equals(replacement.group()) || !original.permissions().equals(replacement.permissions()))
 			{
-				throw new IOException("Could not preserve the save target's group and permissions");
+				throw new IOException("Could not preserve the save target's group and permissions. "
+					+ "Use Save As to create a new file.");
 			}
 		}
 		AclFileAttributeView originalAcl = Files.getFileAttributeView(from, AclFileAttributeView.class);
 		if (originalAcl != null
 			&& !originalAcl.getAcl().equals(Files.getFileAttributeView(to, AclFileAttributeView.class).getAcl()))
 		{
-			throw new IOException("Could not preserve the save target's access control list");
+			throw new IOException("Could not preserve the save target's access control list. "
+				+ "Use Save As to create a new file.");
 		}
 	}
 
