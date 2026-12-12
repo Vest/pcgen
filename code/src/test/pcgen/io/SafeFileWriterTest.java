@@ -20,6 +20,7 @@ package pcgen.io;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -102,6 +103,26 @@ class SafeFileWriterTest
 		assertEquals("disk full", failure.getMessage());
 		assertEquals("old", Files.readString(target), "A failed save must not touch the existing file");
 		assertEquals(List.of(target), listDir(), "The partial temporary file is removed");
+	}
+
+	@Test
+	void write_should_notReportFailureAfterReplacementWhenDirectorySyncIsDenied() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(dir);
+		try
+		{
+			Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("-wx------"));
+			assumeTrue(!Files.isReadable(dir), "Requires a user subject to directory permissions");
+			assertDoesNotThrow(() -> SafeFileWriter.write(target, writer -> writer.write("new")));
+			assertEquals("new", Files.readString(target));
+		}
+		finally
+		{
+			Files.setPosixFilePermissions(dir, permissions);
+		}
+		assertEquals(List.of(target), listDir());
 	}
 
 	@Test

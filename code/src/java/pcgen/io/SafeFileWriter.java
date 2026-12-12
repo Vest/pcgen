@@ -29,10 +29,21 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.NoSuchFileException;
+import java.util.ArrayList;
+import java.util.List;
+
+import pcgen.util.Logging;
 
 /**
- * Saves files so that a failure or crash never leaves a partly written or missing file:
- * the content goes to a temporary file in the same folder, which then replaces the target.
+ * Replaces complete files atomically on filesystems supporting atomic moves. Content is staged
+ * privately on the destination filesystem, with the original retained until replacement succeeds.
+ * File content and metadata are forced before replacement; directory synchronization is attempted
+ * on POSIX filesystems afterward. Java does not provide portable directory synchronization on
+ * Windows, or guarantees for network storage and cloud synchronization.
+ *
+ * <p>Cleanup failures are suppressed onto the save exception, or logged if replacement already
+ * succeeded. Process termination can leave a private staging directory. Independent processes
+ * must coordinate their saves separately; this class serializes saves only within this JVM.
  */
 public final class SafeFileWriter
 {
@@ -59,14 +70,20 @@ public final class SafeFileWriter
 	@FunctionalInterface
 	public interface Backup
 	{
-		/** @throws IOException if the backup cannot be created and the save must abort */
+		/**
+		 * Creates the backup of the version about to be replaced.
+		 * @throws IOException if the backup cannot be created and the save must abort
+		 */
 		void create() throws IOException;
 	}
 
 	/**
 	 * Replaces {@code target} with the given UTF-8 content. Until the final rename the target keeps
-	 * its old content; on failure the temporary file is removed and the target is untouched. An
-	 * existing target's POSIX permissions are kept.
+	 * its old content. Failures before replacement leave the target unchanged and attempt to remove
+	 * staged content. Existing metadata is copied where supported by the host provider, with access
+	 * rules verified where Java exposes them. Existing symlinks are followed; dangling symlinks and
+	 * Unix hard-linked targets are rejected. New POSIX files use default creation permissions;
+	 * new files on ACL-only filesystems inherit the private staging directory's owner-only ACL.
 	 *
 	 * @param target  the file to create or replace
 	 * @param content writes the new content
@@ -107,6 +124,7 @@ public final class SafeFileWriter
 			replace(temp, absoluteTarget);
 			stage.committed();
 		}
+		syncDirectory(absoluteTarget.getParent());
 	}
 
 	/** Resolves existing symlinks; dangling links fail instead of being replaced by regular files. */
@@ -138,15 +156,54 @@ public final class SafeFileWriter
 	 */
 	public static synchronized Path backup(Path file, Path backupDir) throws IOException
 	{
-		Files.createDirectories(backupDir);
+		createBackupDirectories(backupDir);
 		Path backup = backupDir.resolve(file.getFileName().toString() + BACKUP_SUFFIX).toAbsolutePath();
 		try (TemporarySaveFile stage = TemporarySaveFile.create(backup.getParent()))
 		{
 			FileMetadata.copy(file, stage.file());
+			try (FileChannel channel = FileChannel.open(stage.file(), StandardOpenOption.WRITE))
+			{
+				channel.force(true);
+			}
 			replace(stage.file(), backup);
 			stage.committed();
 		}
+		syncDirectory(backup.getParent());
 		return backup;
+	}
+
+	/** Creates missing backup directories and synchronizes their new links from the existing ancestor down. */
+	private static void createBackupDirectories(Path directory) throws IOException
+	{
+		List<Path> parents = new ArrayList<>();
+		for (Path missing = directory.toAbsolutePath(); Files.notExists(missing); missing = missing.getParent())
+		{
+			parents.add(missing.getParent());
+		}
+		Files.createDirectories(directory);
+		for (Path parent : parents.reversed())
+		{
+			syncDirectory(parent);
+		}
+	}
+
+	/** Reports sync failures without misreporting an already committed replacement as a failed save. */
+	private static void syncDirectory(Path directory)
+	{
+		try
+		{
+			if (Files.getFileStore(directory).supportsFileAttributeView("posix"))
+			{
+				try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ))
+				{
+					channel.force(true);
+				}
+			}
+		}
+		catch (IOException | RuntimeException e)
+		{
+			Logging.log(Logging.WARNING, "Could not synchronize the save directory with storage", e);
+		}
 	}
 
 	/** Stages the original attributes before writing, retaining ACLs and extended attributes the provider can copy. */

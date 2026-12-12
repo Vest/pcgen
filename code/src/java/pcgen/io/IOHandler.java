@@ -123,6 +123,7 @@ public abstract class IOHandler
 	 * A backup failure aborts the save rather than discarding the only previous version.
 	 *  
 	 * @param outFile The file to be backed up.
+	 * @throws IOException if the configured backup cannot be created
 	 */
 	public static void createBackupForFile(File outFile) throws IOException
 	{

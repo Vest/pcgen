@@ -234,15 +234,14 @@ public final class PCGIOHandler extends IOHandler
     /**
      * Writes the contents of the given PlayerCharacter to a file. This method also includes
      * safely backing up the original character file, but only once we know we have
-     * successfully exported the character to a string ready for writing. This means that if
-     * the save fails, the file system is untouched. The file is replaced only once the new
+     * successfully exported the character and staged its complete content. The file is replaced only once the new
      * content is completely written, and the character is marked as saved only after that.
      *
      * @param pcToBeWritten the PlayerCharacter to write
      * @param mode          The character's game mode.
      * @param campaigns     The character's sources.
      * @param outFile       The file to write the character to.
-     * @throws IOException if the file cannot be written; it then keeps its previous content
+     * @throws IOException if staging, backup, or replacement fails; the target keeps its previous content
      */
     @Override
     public void write(PlayerCharacter pcToBeWritten, GameMode mode, List<Campaign> campaigns, File outFile)
