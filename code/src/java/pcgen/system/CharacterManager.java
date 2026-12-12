@@ -415,17 +415,11 @@ public final class CharacterManager
 			{
 				characterFacade.save();
 			}
-			catch (final IOException e)
+			catch (final IOException | RuntimeException e)
 			{
 				Logging.errorPrint("Could not save " + character.getNameRef().get(), e); //$NON-NLS-1$
 				delegate.showErrorMessage(Constants.APPLICATION_NAME,
 					LanguageBundle.getFormattedString("in_saveFailMsg", file.getName())); //$NON-NLS-1$
-				return false;
-			}
-			catch (final NullPointerException e)
-			{
-				Logging.errorPrint("Could not save " + character.getNameRef().get(), e);
-				delegate.showErrorMessage(Constants.APPLICATION_NAME, "Could not save " + character.getNameRef().get());
 				return false;
 			}
 		}
