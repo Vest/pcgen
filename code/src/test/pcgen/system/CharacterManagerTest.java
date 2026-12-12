@@ -72,7 +72,10 @@ class CharacterManagerTest
 
 		assertFalse(CharacterManager.saveCurrentParty(delegate));
 		assertFalse(Files.exists(target));
-		assertEquals(List.of(LanguageBundle.getFormattedString("in_saveFailMsg", "party.pcp")), errors);
+		assertEquals(1, errors.size());
+		assertTrue(errors.getFirst().startsWith(LanguageBundle.getFormattedString("in_saveFailMsg", "party.pcp")));
+		assertTrue(errors.getFirst().contains(target.getParent().toString()),
+			"The save dialog must include the missing directory reported by the filesystem");
 	}
 
 	@Test

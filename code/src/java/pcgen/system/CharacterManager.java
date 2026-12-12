@@ -419,7 +419,7 @@ public final class CharacterManager
 			{
 				Logging.errorPrint("Could not save " + character.getNameRef().get(), e); //$NON-NLS-1$
 				delegate.showErrorMessage(Constants.APPLICATION_NAME,
-					LanguageBundle.getFormattedString("in_saveFailMsg", file.getName())); //$NON-NLS-1$
+					saveFailureMessage(file, e));
 				return false;
 			}
 		}
@@ -457,9 +457,17 @@ public final class CharacterManager
 		{
 			Logging.errorPrint("Could not save party " + file, e);
 			delegate.showErrorMessage(Constants.APPLICATION_NAME,
-				LanguageBundle.getFormattedString("in_saveFailMsg", file.getName()));
+				saveFailureMessage(file, e));
 			return false;
 		}
+	}
+
+	/** Adds the reported cause to the localized save failure when the exception supplies one. */
+	private static String saveFailureMessage(File file, Exception failure)
+	{
+		String message = LanguageBundle.getFormattedString("in_saveFailMsg", file.getName()); //$NON-NLS-1$
+		String reason = failure.getLocalizedMessage();
+		return StringUtils.isBlank(reason) ? message : message + "\n\n" + reason;
 	}
 
 	/**
