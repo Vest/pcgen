@@ -19,22 +19,29 @@ package pcgen.io;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.UserDefinedFileAttributeView;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.apache.commons.lang3.SystemUtils;
 
 /** Verifies that {@link SafeFileWriter} never leaves a partly written or missing file. */
 class SafeFileWriterTest
@@ -199,6 +206,74 @@ class SafeFileWriterTest
 		SafeFileWriter.write(target, writer -> writer.write("new"));
 
 		assertEquals(permissions, Files.getPosixFilePermissions(target));
+	}
+
+	@Test
+	void write_should_preserveMacAccessControlLists() throws Exception
+	{
+		assumeTrue(SystemUtils.IS_OS_MAC);
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		assertEquals(0, new ProcessBuilder("/bin/chmod", "+a", "everyone allow read", target.toString())
+			.inheritIO().start().waitFor());
+		List<String> originalAcl = readMacAcl(target);
+		assertEquals(1, originalAcl.size());
+
+		SafeFileWriter.write(target, writer -> writer.write("new"));
+
+		assertEquals(originalAcl, readMacAcl(target));
+	}
+
+	/** Reads only ACL entries, excluding the listing's filename, owner, and timestamps. */
+	private List<String> readMacAcl(Path file) throws Exception
+	{
+		Process process = new ProcessBuilder("/bin/ls", "-le", file.toString()).start();
+		String listing = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		assertEquals(0, process.waitFor());
+		return listing.lines().skip(1).toList();
+	}
+
+	@Test
+	void write_should_preserveExtendedAttributes() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("user"));
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		byte[] attribute = "saved metadata".getBytes(StandardCharsets.UTF_8);
+		Files.getFileAttributeView(target, UserDefinedFileAttributeView.class)
+			.write("pcgen.test", ByteBuffer.wrap(attribute));
+
+		SafeFileWriter.write(target, writer -> writer.write("new"));
+
+		UserDefinedFileAttributeView view = Files.getFileAttributeView(target, UserDefinedFileAttributeView.class);
+		ByteBuffer actual = ByteBuffer.allocate(view.size("pcgen.test"));
+		view.read("pcgen.test", actual);
+		assertArrayEquals(attribute, actual.array());
+	}
+
+	@Test
+	void write_should_preserveCreationTimeWhereSupported() throws IOException
+	{
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		FileTime creation = FileTime.fromMillis(946684800000L);
+		Files.getFileAttributeView(target, BasicFileAttributeView.class).setTimes(null, null, creation);
+		assumeTrue(creation.equals(Files.readAttributes(target, BasicFileAttributes.class).creationTime()),
+			"Requires a filesystem that supports setting creation time");
+
+		SafeFileWriter.write(target, writer -> writer.write("new"));
+
+		assertEquals(creation, Files.readAttributes(target, BasicFileAttributes.class).creationTime());
+	}
+
+	@Test
+	void write_should_rejectReadOnlyTargets() throws IOException
+	{
+		assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+		Path target = Files.writeString(dir.resolve("hero.pcg"), "old");
+		Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("r--------"));
+		assumeTrue(!Files.isWritable(target), "Requires a user subject to file permissions");
+
+		assertThrows(IOException.class, () -> SafeFileWriter.write(target, writer -> writer.write("new")));
+		assertEquals("old", Files.readString(target));
+		assertEquals(List.of(target), listDir());
 	}
 
 	@Test

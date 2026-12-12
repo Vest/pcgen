@@ -27,6 +27,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
 
 /**
  * Saves files so that a failure or crash never leaves a partly written or missing file:
@@ -68,15 +71,14 @@ public final class SafeFileWriter
 		try (TemporarySaveFile stage = TemporarySaveFile.create(absoluteTarget.getParent()))
 		{
 			Path temp = stage.file();
-			// The private directory protects content while the file has its default permissions.
-			try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+			prepareReplacement(absoluteTarget, temp);
+			try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
 				Writer writer = new BufferedWriter(Channels.newWriter(channel, StandardCharsets.UTF_8)))
 			{
 				content.writeTo(writer);
 				writer.flush();
 				channel.force(true);
 			}
-			copyPermissions(absoluteTarget, temp);
 			replace(temp, absoluteTarget);
 			stage.committed();
 		}
@@ -99,11 +101,38 @@ public final class SafeFileWriter
 		return backup;
 	}
 
-	private static void copyPermissions(Path from, Path to) throws IOException
+	/** Stages the original attributes before writing, retaining ACLs and extended attributes the provider can copy. */
+	private static void prepareReplacement(Path from, Path to) throws IOException
 	{
-		if (Files.exists(from) && Files.getFileStore(to).supportsFileAttributeView("posix")) //$NON-NLS-1$
+		if (!Files.exists(from))
 		{
-			Files.setPosixFilePermissions(to, Files.getPosixFilePermissions(from));
+			Files.createFile(to);
+			return;
+		}
+		if (!Files.isRegularFile(from) || !Files.isWritable(from))
+		{
+			throw new AccessDeniedException(from.toString(), null, "The save target must be a writable regular file");
+		}
+		FileMetadata.copy(from, to);
+		// COPY_ATTRIBUTES may silently omit ownership or security attributes. Do not publish a weaker replacement.
+		if (Files.getFileStore(from).supportsFileAttributeView("owner") && !Files.getOwner(from).equals(Files.getOwner(to)))
+		{
+			throw new IOException("Could not preserve the save target's owner");
+		}
+		if (Files.getFileStore(from).supportsFileAttributeView("posix"))
+		{
+			PosixFileAttributes original = Files.readAttributes(from, PosixFileAttributes.class);
+			PosixFileAttributes replacement = Files.readAttributes(to, PosixFileAttributes.class);
+			if (!original.group().equals(replacement.group()) || !original.permissions().equals(replacement.permissions()))
+			{
+				throw new IOException("Could not preserve the save target's group and permissions");
+			}
+		}
+		AclFileAttributeView originalAcl = Files.getFileAttributeView(from, AclFileAttributeView.class);
+		if (originalAcl != null
+			&& !originalAcl.getAcl().equals(Files.getFileAttributeView(to, AclFileAttributeView.class).getAcl()))
+		{
+			throw new IOException("Could not preserve the save target's access control list");
 		}
 	}
 
