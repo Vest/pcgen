@@ -681,13 +681,13 @@ public final class PCGenFrame extends JFrame implements UIDelegate, CharacterSel
 			int ret = JOptionPane.showConfirmDialog(this,
 				LanguageBundle.getFormattedString("in_savePcChoice", character //$NON-NLS-1$
 				.getNameRef().get()), Constants.APPLICATION_NAME, JOptionPane.YES_NO_CANCEL_OPTION);
-			if (ret == JOptionPane.CANCEL_OPTION)
+			if (ret == JOptionPane.CANCEL_OPTION || ret == JOptionPane.CLOSED_OPTION)
 			{
 				return;
 			}
-			if (ret == JOptionPane.YES_OPTION)
+			if (ret == JOptionPane.YES_OPTION && !saveCharacter(character))
 			{
-				saveCharacter(character);
+				return;
 			}
 		}
 		CharacterManager.removeCharacter(character);
